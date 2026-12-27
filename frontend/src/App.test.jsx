@@ -6,7 +6,7 @@ import CapitalMandis from "./components/CapitalMandis";
 import { loginWithGoogle } from "./services/googleAuth";
 import { commodityPhoto, commodityPhotos } from "./services/commodityImages";
 
-vi.mock("./services/googleAuth", () => ({ loginWithGoogle: vi.fn() }));
+vi.mock("./services/googleAuth", () => ({ loginWithGoogle: vi.fn(), hasGoogleRedirect: () => false }));
 
 const email = "member@example.org";
 const identity = { email, firebaseToken: "test-firebase" };

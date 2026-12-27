@@ -1,6 +1,6 @@
-﻿import { useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
-import { loginWithGoogle } from "../services/googleAuth";
+import { finishGoogleRedirect, hasGoogleRedirect, loginWithGoogle, redirectToGoogle } from "../services/googleAuth";
 import { api, explain } from "../services/api";
 
 const screens = {
@@ -25,7 +25,8 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState(notice);
-  const [busy, setBusy] = useState("");
+  const [busy, setBusy] = useState(() => !recoveryToken && hasGoogleRedirect() ? "google" : "");
+  const [blocked, setBlocked] = useState(false);
   const [title, subtitle, submitLabel] = screens[screen];
   const entry = screen === "login" || screen === "register";
   const linking = screen === "link";
@@ -34,25 +35,54 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
     if (screen === "reset") clearRecovery();
     setScreen(next);
     setIdentity(null);
+    setBlocked(false);
     setError("");
     setInfo(message);
+  }
+
+  const completeGoogle = useCallback((request) => {
+    let selected;
+    request.then(async result => {
+      if (!result) return;
+      selected = result;
+      setEmail(selected.email || "");
+      onAuthenticated(await api("auth/google", { firebaseToken: selected.firebaseToken }));
+    }).catch(err => {
+      if (selected && err.code === "ACCOUNT_LINK_REQUIRED") {
+        setIdentity(selected);
+        setScreen("link");
+      } else if (err.code === "auth/popup-blocked") {
+        setBlocked(true);
+        setInfo("Your browser blocked the Google window. You can continue in this tab instead.");
+      } else if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") {
+        setInfo(explain(err));
+      } else {
+        setError(explain(err));
+      }
+    }).finally(() => setBusy(""));
+  }, [onAuthenticated]);
+
+  useEffect(() => {
+    if (!recoveryToken && hasGoogleRedirect()) completeGoogle(finishGoogleRedirect());
+  }, [recoveryToken, completeGoogle]);
+
+  function startGoogle(method) {
+    setBusy("google");
+    setBlocked(false);
+    setError("");
+    setInfo("");
+    completeGoogle(method());
   }
 
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
-    const google = event.currentTarget.tagName === "BUTTON";
-    const fields = google ? {} : Object.fromEntries(new FormData(event.currentTarget));
-    setBusy(google ? "google" : "form");
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy("form");
+    setBlocked(false);
     setError("");
     setInfo("");
-    let selected;
     try {
-      if (google) {
-        selected = await loginWithGoogle();
-        setEmail(selected.email || "");
-        return onAuthenticated(await api("auth/google", { firebaseToken: selected.firebaseToken }));
-      }
       const { password, confirm } = fields;
       if (confirm !== undefined && password !== confirm) {
         setError("The passwords don’t match. Please enter them again.");
@@ -73,16 +103,9 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
         onAuthenticated(await api("auth/" + screen, body));
       }
     } catch (err) {
-      if (selected && err.code === "ACCOUNT_LINK_REQUIRED") {
-        setIdentity(selected);
-        setScreen("link");
-      } else if (err.code?.includes("popup-closed") || err.code === "auth/cancelled-popup-request") {
-        setInfo(explain(err));
-      } else {
-        if (err.code === "RESET_EXPIRED") go("forgot");
-        if (err.code === "GOOGLE_CONFLICT" || err.code === "INVALID_TOKEN" || err.code === "EMAIL_TAKEN") go("login");
-        setError(explain(err));
-      }
+      if (err.code === "RESET_EXPIRED") go("forgot");
+      if (err.code === "GOOGLE_CONFLICT" || err.code === "INVALID_TOKEN" || err.code === "EMAIL_TAKEN") go("login");
+      setError(explain(err));
     } finally {
       setBusy("");
     }
@@ -97,7 +120,10 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
       {error && <p className="error" role="alert">{error}</p>}
       {info && <p className="notice" role="status">{info}</p>}
       {entry && <>
-        <button className="google" type="button" onClick={submit} disabled={!!busy}>
+        {blocked && <button type="button" onClick={() => startGoogle(redirectToGoogle)} disabled={!!busy}>
+          Continue in this tab
+        </button>}
+        <button className="google" type="button" onClick={() => startGoogle(loginWithGoogle)} disabled={!!busy}>
           <b aria-hidden="true">G</b>{busy === "google" ? "Opening Google…" : "Continue with Google"}
         </button>
         <div className="divider">or use email</div>

@@ -1,19 +1,46 @@
-﻿import { GoogleAuthProvider, signInWithPopup, signOut, inMemoryPersistence, setPersistence } from "firebase/auth";
+import { GoogleAuthProvider, getRedirectResult, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
 import { googleAuth } from "../config/firebase";
 
-// Only MandiSetu owns the app session. Keep Firebase credentials out of browser storage.
-let ready;
+const pending = "mandi.googleRedirect";
 
-export async function loginWithGoogle() {
-  const auth = googleAuth();
-  ready ??= setPersistence(auth, inMemoryPersistence);
-  await ready;
+function googleProvider() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  const { user } = await signInWithPopup(auth, provider);
+  return provider;
+}
+
+async function identity(auth, { user }) {
   try {
     return { firebaseToken: await user.getIdToken(), email: user.email };
   } finally {
     await signOut(auth);
   }
+}
+
+export async function loginWithGoogle() {
+  const auth = googleAuth();
+  return identity(auth, await signInWithPopup(auth, googleProvider()));
+}
+
+export async function redirectToGoogle() {
+  const auth = googleAuth();
+  sessionStorage.setItem(pending, "yes");
+  try {
+    await signInWithRedirect(auth, googleProvider());
+  } catch (error) {
+    sessionStorage.removeItem(pending);
+    throw error;
+  }
+}
+
+export function hasGoogleRedirect() {
+  return sessionStorage.getItem(pending) === "yes";
+}
+
+export async function finishGoogleRedirect() {
+  sessionStorage.removeItem(pending);
+  const auth = googleAuth();
+  const result = await getRedirectResult(auth);
+  if (!result) throw Object.assign(new Error("No Google result"), { code: "GOOGLE_RETURN_MISSING" });
+  return identity(auth, result);
 }

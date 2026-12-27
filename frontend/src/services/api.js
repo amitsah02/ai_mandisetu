@@ -39,6 +39,7 @@ export async function api(path, body, token, method, signal) {
 
 const messages = {
   "GOOGLE_UNAVAILABLE": "Google sign-in is unavailable. Please use email and password.",
+  "GOOGLE_RETURN_MISSING": "Google didn’t return a sign-in. Try the Google window again or sign in with email.",
   "NETWORK": "We can’t reach MandiSetu. Check your connection and try again.",
   "TIMEOUT": "The request took too long. Please try again.",
   "UNAVAILABLE": "The sign-in service is temporarily unavailable. Please try again shortly.",

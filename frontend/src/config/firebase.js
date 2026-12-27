@@ -8,8 +8,9 @@ const firebaseConfig = {
     appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = getApps().length
-    ? getApp()
-    : initializeApp(firebaseConfig);
-
-export const auth = getAuth(app);
+export function googleAuth() {
+  if (Object.values(firebaseConfig).some(value => !value?.trim())) {
+    throw Object.assign(new Error("Google sign-in unavailable"), { code: "GOOGLE_UNAVAILABLE" });
+  }
+  return getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig));
+}

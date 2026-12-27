@@ -1,10 +1,12 @@
 ﻿import { GoogleAuthProvider, signInWithPopup, signOut, inMemoryPersistence, setPersistence } from "firebase/auth";
-import { auth } from "../config/firebase";
+import { googleAuth } from "../config/firebase";
 
 // Only MandiSetu owns the app session. Keep Firebase credentials out of browser storage.
-const ready = setPersistence(auth, inMemoryPersistence);
+let ready;
 
 export async function loginWithGoogle() {
+  const auth = googleAuth();
+  ready ??= setPersistence(auth, inMemoryPersistence);
   await ready;
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });

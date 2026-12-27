@@ -13,7 +13,7 @@ import Inventory from "./Inventory";
 import { Applications } from "./Accounts";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ShieldCheck, ShoppingBag, Store, Truck } from "lucide-react";
-import { api, explain, origin } from "../services/api";
+import { api, explain, origin, socketOptions } from "../services/api";
 import { loginWithGoogle } from "../services/googleAuth";
 import { NewPassword } from "./GoogleLogin";
 import AppLayout, { LoadingState, PageHeader, StatusBadge } from "./AppLayout";
@@ -74,7 +74,7 @@ export default function Dashboard({ session, welcome = false, onUpdate, onSignOu
 
   useEffect(() => {
     if (!session.browser) return;
-    const socket = io(origin, { withCredentials: true });
+    const socket = io(origin, socketOptions);
     socket.on("notification", () => {
       setNotice("Account activity updated. Open Notifications for details.");
       setRetry(n => n + 1);

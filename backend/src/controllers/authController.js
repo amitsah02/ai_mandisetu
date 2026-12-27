@@ -82,6 +82,10 @@ async function googleIdentity(req, res, fresh = false) {
         failure(res, 400, "TOKEN_REQUIRED", "Please choose your Google account.");
         return;
     }
+    if (!firebaseAdminAuth) {
+        failure(res, 503, "GOOGLE_UNAVAILABLE", "Google sign-in is unavailable.");
+        return;
+    }
     let decoded;
     try {
         decoded = await firebaseAdminAuth.verifyIdToken(token, true);

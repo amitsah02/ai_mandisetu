@@ -1,13 +1,16 @@
 ﻿import mongoose from "mongoose";
 
+export function matchesDatabase(uri, expected) {
+  // The driver resolves an omitted database name to "test". It still needs explicit approval.
+  return Boolean(expected) && new mongoose.mongo.MongoClient(uri).db().databaseName === expected;
+}
+
 export default async function connectDB() {
   try {
     const uri = process.env.MongoDB_URI;
-    if (process.env.NODE_ENV === "production") {
-      const target = new mongoose.mongo.MongoClient(uri).db().databaseName;
-      if (target === "test" || target !== process.env.EXPECTED_DB_NAME) {
-        throw new Error("Unexpected production database");
-      }
+    if (process.env.NODE_ENV === "production" && !matchesDatabase(uri, process.env.EXPECTED_DB_NAME)) {
+      console.error("MongoDB_URI must resolve to the explicitly configured EXPECTED_DB_NAME.");
+      process.exit(1);
     }
     await mongoose.connect(uri);
     const cluster = await mongoose.connection.db.admin().command({ hello: 1 });

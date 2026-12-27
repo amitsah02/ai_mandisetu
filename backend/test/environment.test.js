@@ -2,6 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { serverPort } from "../src/config/environment.js";
+import { matchesDatabase } from "../src/config/db.js";
+
+test("production requires an exact database match, including the driver's default name", () => {
+  const uri = "mongodb://localhost:27017/";
+  assert.equal(matchesDatabase(uri, undefined), false);
+  assert.equal(matchesDatabase(uri, "different"), false);
+  assert.equal(matchesDatabase(uri, "test"), true);
+  assert.equal(matchesDatabase(uri + "test", "test"), true);
+  assert.equal(matchesDatabase(uri + "different", "test"), false);
+  assert.equal(matchesDatabase(uri + "isolated", "isolated"), true);
+});
 
 const settings = {
   NODE_ENV: "production", CLIENT_URL: "https://market.example",

@@ -11,7 +11,8 @@ export function attachRealtime(server) {
       // Browsers omit Origin on same-origin polling GETs.
       const { headers, method } = req;
       const local = method === "GET" && headers.origin === undefined &&
-        headers["sec-fetch-site"] === "same-origin" && headers.host === host;
+        headers["sec-fetch-site"] === "same-origin" &&
+        (headers.host === host || headers["x-mandi-session"] === "1");
       done(null, headers.origin === origin || local);
     }
   });

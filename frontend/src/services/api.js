@@ -1,5 +1,11 @@
-﻿const fallback = import.meta.env.PROD ? window.location.origin : "http://localhost:5000";
-export const origin = (import.meta.env.VITE_API_URL || fallback).replace(/\/$/, "");
+export const origin = import.meta.env.PROD
+  ? window.location.origin
+  : (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+
+export const socketOptions = import.meta.env.PROD
+  ? { withCredentials: true, transports: ["polling"], addTrailingSlash: false,
+      extraHeaders: { "X-Mandi-Session": "1" } }
+  : { withCredentials: true };
 
 export async function api(path, body, token, method, signal) {
   let response;
@@ -32,6 +38,7 @@ export async function api(path, body, token, method, signal) {
 }
 
 const messages = {
+  "GOOGLE_UNAVAILABLE": "Google sign-in is unavailable. Please use email and password.",
   "NETWORK": "We can’t reach MandiSetu. Check your connection and try again.",
   "TIMEOUT": "The request took too long. Please try again.",
   "UNAVAILABLE": "The sign-in service is temporarily unavailable. Please try again shortly.",

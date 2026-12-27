@@ -1,5 +1,6 @@
 ﻿import { io } from "socket.io-client";
 import { once } from "node:events";
+import { createServer, request as forward } from "node:http";
 import { attachRealtime } from "../src/services/realtime.js";
 import { Notification, notify } from "../src/models/Notification.js";
 import { parseRequest } from "../src/services/assistant.js";
@@ -87,6 +88,10 @@ test("polling accepts same-origin browser GETs and refuses an unrelated origin",
   const url = origin + "/socket.io/?EIO=4&transport=polling";
   const open = async headers => (await fetch(url, { headers })).status;
   assert.equal(await open({ "Sec-Fetch-Site": "same-origin" }), 200);
+  const proxy = { "Sec-Fetch-Site": "same-origin", "X-Mandi-Session": "1", Host: "backend.example" };
+  assert.equal(await open(proxy), 200);
+  assert.equal(await open({ ...proxy, "Sec-Fetch-Site": "cross-site" }), 403);
+  assert.equal(await open({ ...proxy, Origin: "https://wrong.example" }), 403);
   assert.equal(await open({ "Sec-Fetch-Site": "same-site" }), 403);
   assert.equal(await open({ "Sec-Fetch-Site": "same-origin", Origin: "https://wrong.example" }), 403);
 });
@@ -124,6 +129,20 @@ test("real MongoDB keeps one ID, hash and permissions across Google and password
   await call("auth/google", null, { firebaseToken: "different" }, 409);
   assert.equal(await User.countDocuments({ email }), 1);
   assert.equal((await User.findOne({ email }).select("+password")).password, before.password);
+});
+
+test("production proxy restores Strict sessions and rejects missing or hostile write origins", async t => {
+  const env = process.env;
+  t.after(() => { process.env = env; });
+  process.env = { ...env, NODE_ENV: "production", CLIENT_URL: "https://ai-mandisetu.vercel.app" };
+  const headers = { Origin: process.env.CLIENT_URL, "X-Mandi-Session": "1" };
+  const login = await call("auth/login", null, { email, password }, 200, "POST", headers);
+  assert.match(login.cookie, /HttpOnly; Secure; SameSite=Strict/);
+  assert.doesNotMatch(login.cookie, /Domain=/i);
+  const session = { Cookie: login.cookie.split(";")[0], "X-Mandi-Session": "1" };
+  await call("auth/session", null, null, 200, "GET", session);
+  await call("auth/logout", null, {}, 403, "POST", session);
+  await call("auth/logout", null, {}, 403, "POST", { ...session, Origin: "https://other.example" });
 });
 
 test("browser cookie requires a session header and matching origin", async () => {
@@ -313,6 +332,43 @@ test("structured assistant extracts Hindi and English fields and retrieves real 
   assert.equal(stats.listings, 2);
   assert.equal(stats.orders.find(o => o._id === "delivered").count, 1);
   assert.equal((await call("insights/summary", buyer.token)).orders.length, 4);
+});
+
+test("same-origin polling delivers notifications through the production path rewrite", { timeout: 12000 }, async t => {
+  const { default: proxyApp } = await import("../src/app.js?polling");
+  const upstream = proxyApp.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  const close = attachRealtime(upstream);
+  const proxy = createServer((req, res) => {
+    const path = req.url.replace(/^\/socket\.io\?/, "/socket.io/?");
+    const headers = { ...req.headers, host: "backend.example", "sec-fetch-site": "same-origin" };
+    if (req.method === "POST") headers.origin = process.env.CLIENT_URL;
+    const outgoing = forward({ hostname: "127.0.0.1", port: upstream.address().port,
+      path, method: req.method, headers }, response => {
+      res.writeHead(response.statusCode, response.headers);
+      response.pipe(res);
+    });
+    outgoing.on("error", () => res.destroy());
+    req.pipe(outgoing);
+  }).listen(0, "127.0.0.1");
+  await once(proxy, "listening");
+  let socket;
+  t.after(async () => {
+    socket?.disconnect();
+    proxy.close();
+    proxy.closeAllConnections();
+    await close();
+  });
+  const login = await request(proxy, "auth/login", null, { email, password }, 200, "POST", { "X-Mandi-Session": "1" });
+  const headers = { "X-Mandi-Session": "1", Cookie: login.cookie.split(";")[0] };
+  await request(proxy, "auth/session", null, null, 200, "GET", headers);
+  socket = io("http://127.0.0.1:" + proxy.address().port, {
+    transports: ["polling"], addTrailingSlash: false, reconnection: false, extraHeaders: headers
+  });
+  await once(socket, "connect", { signal: AbortSignal.timeout(4000) });
+  const received = once(socket, "notification", { signal: AbortSignal.timeout(5000) });
+  await notify(null, [buyer.user.id], "Polling test");
+  await received;
 });
 
 test("private socket notifications target only the signed-in account", { timeout: 12000 }, async () => {

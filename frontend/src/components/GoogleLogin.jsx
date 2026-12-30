@@ -1,5 +1,6 @@
 ﻿import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
+import { usesSameOriginGoogleAuth } from "../config/firebase";
 import { finishGoogleRedirect, hasGoogleRedirect, loginWithGoogle, redirectToGoogle } from "../services/googleAuth";
 import { api, explain } from "../services/api";
 
@@ -26,7 +27,6 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
   const [error, setError] = useState("");
   const [info, setInfo] = useState(notice);
   const [busy, setBusy] = useState(() => !recoveryToken && hasGoogleRedirect() ? "google" : "");
-  const [blocked, setBlocked] = useState(false);
   const [title, subtitle, submitLabel] = screens[screen];
   const entry = screen === "login" || screen === "register";
   const linking = screen === "link";
@@ -35,7 +35,6 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
     if (screen === "reset") clearRecovery();
     setScreen(next);
     setIdentity(null);
-    setBlocked(false);
     setError("");
     setInfo(message);
   }
@@ -51,10 +50,8 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
       if (selected && err.code === "ACCOUNT_LINK_REQUIRED") {
         setIdentity(selected);
         setScreen("link");
-      } else if (err.code === "auth/popup-blocked") {
-        setBlocked(true);
-        setInfo("Your browser blocked the Google window. You can continue in this tab instead.");
-      } else if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") {
+      } else if (["auth/popup-closed-by-user", "auth/cancelled-popup-request",
+        "auth/user-cancelled", "auth/redirect-cancelled-by-user"].includes(err.code)) {
         setInfo(explain(err));
       } else {
         setError(explain(err));
@@ -63,15 +60,31 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
   }, [onAuthenticated]);
 
   useEffect(() => {
-    if (!recoveryToken && hasGoogleRedirect()) completeGoogle(finishGoogleRedirect());
+    if (recoveryToken) return;
+    function resume(event) {
+      if (!hasGoogleRedirect()) return;
+      // Back can restore the old Firebase instance with a cached empty result.
+      if (event?.persisted) return window.location.reload();
+      completeGoogle(finishGoogleRedirect());
+    }
+    resume();
+    window.addEventListener("pageshow", resume);
+    return () => window.removeEventListener("pageshow", resume);
   }, [recoveryToken, completeGoogle]);
 
-  function startGoogle(method) {
+  function startGoogle() {
+    if (busy) return;
     setBusy("google");
-    setBlocked(false);
     setError("");
     setInfo("");
-    completeGoogle(method());
+    if (usesSameOriginGoogleAuth()) {
+      completeGoogle(redirectToGoogle());
+      return;
+    }
+    completeGoogle(loginWithGoogle().catch(error => {
+      if (error.code !== "auth/popup-blocked") throw error;
+      return redirectToGoogle();
+    }));
   }
 
   async function submit(event) {
@@ -79,7 +92,6 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
     if (busy) return;
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     setBusy("form");
-    setBlocked(false);
     setError("");
     setInfo("");
     try {
@@ -120,10 +132,7 @@ export default function GoogleLogin({ onAuthenticated, recoveryToken, clearRecov
       {error && <p className="error" role="alert">{error}</p>}
       {info && <p className="notice" role="status">{info}</p>}
       {entry && <>
-        {blocked && <button type="button" onClick={() => startGoogle(redirectToGoogle)} disabled={!!busy}>
-          Continue in this tab
-        </button>}
-        <button className="google" type="button" onClick={() => startGoogle(loginWithGoogle)} disabled={!!busy}>
+        <button className="google" type="button" onClick={startGoogle} disabled={!!busy}>
           <b aria-hidden="true">G</b>{busy === "google" ? "Opening Google…" : "Continue with Google"}
         </button>
         <div className="divider">or use email</div>

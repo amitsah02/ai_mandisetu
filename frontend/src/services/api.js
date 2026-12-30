@@ -39,7 +39,7 @@ export async function api(path, body, token, method, signal) {
 
 const messages = {
   "GOOGLE_UNAVAILABLE": "Google sign-in is unavailable. Please use email and password.",
-  "GOOGLE_RETURN_MISSING": "Google didn’t return a sign-in. Try the Google window again or sign in with email.",
+  "GOOGLE_RETURN_MISSING": "Google sign-in didn’t finish. Try again or sign in with email.",
   "NETWORK": "We can’t reach MandiSetu. Check your connection and try again.",
   "TIMEOUT": "The request took too long. Please try again.",
   "UNAVAILABLE": "The sign-in service is temporarily unavailable. Please try again shortly.",
@@ -49,6 +49,11 @@ const messages = {
   "TOKEN_REQUIRED": "Choose a Google account to continue.",
   "auth/popup-closed-by-user": "Google sign-in cancelled. You can try again whenever you're ready.",
   "auth/cancelled-popup-request": "Google sign-in cancelled.",
+  "auth/user-cancelled": "Google sign-in cancelled.",
+  "auth/redirect-cancelled-by-user": "Google sign-in cancelled.",
+  "auth/user-denied": "Google access was declined. Try again or sign in with email.",
+  "auth/permission-denied": "Google access was declined. Try again or sign in with email.",
+  "auth/web-storage-unsupported": "Google sign-in needs site storage. Allow storage for this site or sign in with email.",
   "auth/popup-blocked": "Allow pop-ups for this site and try again.",
   "INVALID_TOKEN": "Please confirm your Google account again.",
   "INVALID_IDENTITY": "Choose a verified Google account.",

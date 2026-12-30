@@ -23,14 +23,27 @@ test("production ignores direct API overrides and keeps cookies and polling on t
     withCredentials: true, extraHeaders: { "X-Mandi-Session": "1" } });
 });
 
-test("API, polling and health rewrites precede React deep links", () => {
+test("Firebase auth, API, polling and health rewrites precede React deep links", () => {
   const backend = "https://ai-mandisetu.onrender.com";
   expect(config.rewrites).toEqual([
+    { source: "/__/auth/:path*", destination: "https://hbplus-auth-18721.firebaseapp.com/__/auth/:path*" },
     { source: "/api/:path*", destination: backend + "/api/:path*" },
     { source: "/socket.io", destination: backend + "/socket.io/" },
     { source: "/healthz", destination: backend + "/healthz" },
     { source: "/(.*)", destination: "/index.html" }
   ]);
+});
+
+test("Firebase helpers never receive MandiSetu session headers", () => {
+  const [rule] = config.routes;
+  const paths = new RegExp(rule.src);
+  expect(paths.test("/__/auth/handler")).toBe(true);
+  expect(paths.test("/__/auth/iframe.js")).toBe(true);
+  expect(paths.test("/api/auth/session")).toBe(false);
+  expect(rule.continue).toBe(true);
+  expect(rule.transforms).toEqual(["cookie", "authorization"].map(key => ({
+    type: "request.headers", op: "delete", target: { key }
+  })));
 });
 
 test("missing Firebase settings only disable Google login", async () => {

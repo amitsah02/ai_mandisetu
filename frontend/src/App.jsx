@@ -27,7 +27,13 @@ export default function App({ resetToken = null, startPath = "/login" }) {
   // True only right after the user signs in on this page, not when a session is restored.
   const [justSignedIn, setJustSignedIn] = useState(false);
 
-  const [restoring, setRestoring] = useState(!resetToken && sessionStorage.getItem("signedIn") === "yes");
+  const [restoring, setRestoring] = useState(() => {
+    try {
+      return !resetToken && sessionStorage.getItem("signedIn") === "yes";
+    } catch {
+      return false;
+    }
+  });
 
   function navigate(path) {
     history.pushState(null, "", path);
@@ -42,8 +48,12 @@ export default function App({ resetToken = null, startPath = "/login" }) {
   }, []);
 
   function setSession(value) {
-    if (value?.browser) sessionStorage.setItem("signedIn", "yes");
-    if (!value) sessionStorage.removeItem("signedIn");
+    try {
+      if (value?.browser) sessionStorage.setItem("signedIn", "yes");
+      if (!value) sessionStorage.removeItem("signedIn");
+    } catch {
+      // This flag only tells the next page load to check the session cookie.
+    }
     saveSession(value);
   }
 

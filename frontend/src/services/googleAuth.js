@@ -24,7 +24,11 @@ export async function loginWithGoogle() {
 
 export async function redirectToGoogle() {
   const auth = googleAuth();
-  sessionStorage.setItem(pending, "yes");
+  try {
+    sessionStorage.setItem(pending, "yes");
+  } catch {
+    throw Object.assign(new Error("Session storage unavailable"), { code: "auth/web-storage-unsupported" });
+  }
   try {
     await signInWithRedirect(auth, googleProvider());
   } catch (error) {
@@ -34,7 +38,11 @@ export async function redirectToGoogle() {
 }
 
 export function hasGoogleRedirect() {
-  return sessionStorage.getItem(pending) === "yes";
+  try {
+    return sessionStorage.getItem(pending) === "yes";
+  } catch {
+    return false;
+  }
 }
 
 export async function finishGoogleRedirect() {
